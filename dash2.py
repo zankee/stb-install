@@ -2,7 +2,7 @@ import socket,time,json,threading,base64,urllib.request,subprocess,random,re
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 DNS="192.168.1.23"
 AGH="http://127.0.0.1:3000"
-AUSER="";APASS=""
+AUSER="zanke";APASS="Stargazers99@#"
 IFACE="eth0"
 PORT=8080
 H=[];S={"agh":None,"cl":[],"bw":{"rx":0,"tx":0}}
