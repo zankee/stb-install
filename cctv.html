@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CCTV Zanke • go2rtc + ngrok</title>
+  <style>
+    :root {
+      --bg: #0b1117;
+      --card: #121b24;
+      --border: #223242;
+      --text: #e6edf3;
+      --muted: #9fb0c0;
+      --accent: #22c55e;
+      --danger: #ef4444;
+      --btn: #1f6feb;
+      --btn-hover: #388bfd;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .box {
+      width: 100%;
+      max-width: 920px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 18px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+    }
+    .top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+    .title {
+      font-size: 1.05rem;
+      font-weight: 700;
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 5px 11px;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      background: rgba(239, 68, 68, 0.14);
+      color: #fca5a5;
+      border: 1px solid rgba(239, 68, 68, 0.35);
+    }
+    .badge.online {
+      background: rgba(34, 197, 94, 0.14);
+      color: #86efac;
+      border-color: rgba(34, 197, 94, 0.35);
+    }
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--danger);
+    }
+    .badge.online .dot {
+      background: var(--accent);
+    }
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+    select, button, a.btn {
+      background: #182430;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-size: 0.88rem;
+      text-decoration: none;
+      cursor: pointer;
+    }
+    button.primary, a.btn.primary {
+      background: var(--btn);
+      border-color: var(--btn);
+      color: #fff;
+      font-weight: 600;
+    }
+    button.primary:hover, a.btn.primary:hover {
+      background: var(--btn-hover);
+    }
+    .viewer {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      background: #06090d;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    iframe {
+      width: 100%;
+      height: 100%;
+      border: 0;
+      display: none;
+    }
+    iframe.active {
+      display: block;
+    }
+    .state {
+      text-align: center;
+      padding: 20px;
+      max-width: 440px;
+    }
+    .state h2 {
+      font-size: 1.05rem;
+      margin-bottom: 8px;
+    }
+    .state p {
+      font-size: 0.88rem;
+      color: var(--muted);
+      line-height: 1.45;
+      margin-bottom: 14px;
+    }
+    .meta {
+      margin-top: 12px;
+      font-size: 0.78rem;
+      color: var(--muted);
+      word-break: break-all;
+    }
+  </style>
+</head>
+<body>
+  <div class="box">
+    <div class="top">
+      <div class="title">CCTV STB • cctvzanke-9efa1</div>
+      <div id="statusBadge" class="badge">
+        <span class="dot"></span>
+        <span id="statusText">OFFLINE</span>
+      </div>
+    </div>
+
+    <div class="controls">
+      <select id="camSelect" title="Pilih kamera">
+        <option value="cctv1">Kamera 1 (cctv1)</option>
+        <option value="cctv2">Kamera 2 (cctv2)</option>
+        <option value="cctv3">Kamera 3 (cctv3)</option>
+      </select>
+      <button id="refreshBtn" class="primary" type="button">Coba Lagi</button>
+      <a id="openDirectBtn" class="btn" href="#" target="_blank" rel="noopener noreferrer">Buka Stream Langsung</a>
+    </div>
+
+    <div class="viewer">
+      <iframe id="streamFrame" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen></iframe>
+      <div id="stateBox" class="state">
+        <h2 id="stateTitle">Memeriksa Status CCTV...</h2>
+        <p id="stateDesc">Mengambil link tunnel aktif dari Firebase Realtime Database.</p>
+        <button id="retryInlineBtn" class="primary" type="button">Coba Lagi</button>
+      </div>
+    </div>
+
+    <div class="meta">
+      <div>Tunnel URL: <span id="urlText">-</span></div>
+      <div>Database Path: <code>cctv/url</code> (asia-southeast1)</div>
+    </div>
+  </div>
+
+  <script>
+    const DB_URL = "https://cctvzanke-9efa1-default-rtdb.asia-southeast1.firebasedatabase.app/cctv/url.json";
+
+    const statusBadge = document.getElementById("statusBadge");
+    const statusText = document.getElementById("statusText");
+    const camSelect = document.getElementById("camSelect");
+    const streamFrame = document.getElementById("streamFrame");
+    const stateBox = document.getElementById("stateBox");
+    const stateTitle = document.getElementById("stateTitle");
+    const stateDesc = document.getElementById("stateDesc");
+    const urlText = document.getElementById("urlText");
+    const openDirectBtn = document.getElementById("openDirectBtn");
+
+    let currentBaseUrl = "";
+
+    function buildStreamUrl(baseUrl, src) {
+      const clean = String(baseUrl || "").trim().replace(/\/+$/, "");
+      if (!clean) return "";
+      return `${clean}/stream.html?src=${encodeURIComponent(src)}`;
+    }
+
+    function setOffline(title, desc) {
+      currentBaseUrl = "";
+      statusBadge.classList.remove("online");
+      statusText.textContent = "OFFLINE";
+      urlText.textContent = "-";
+      openDirectBtn.href = "#";
+      streamFrame.classList.remove("active");
+      streamFrame.src = "about:blank";
+      stateBox.style.display = "block";
+      stateTitle.textContent = title;
+      stateDesc.textContent = desc;
+    }
+
+    function setOnline(baseUrl) {
+      const clean = String(baseUrl || "").trim().replace(/\/+$/, "");
+      currentBaseUrl = clean;
+      const streamUrl = buildStreamUrl(clean, camSelect.value);
+
+      statusBadge.classList.add("online");
+      statusText.textContent = "ONLINE";
+      urlText.textContent = clean;
+      openDirectBtn.href = streamUrl;
+      stateBox.style.display = "none";
+      streamFrame.classList.add("active");
+      if (streamFrame.src !== streamUrl) {
+        streamFrame.src = streamUrl;
+      }
+    }
+
+    async function checkTunnelUrl() {
+      stateBox.style.display = "block";
+      streamFrame.classList.remove("active");
+      stateTitle.textContent = "Menghubungkan ke Database...";
+      stateDesc.textContent = "Membaca URL tunnel terbaru dari Firebase.";
+
+      try {
+        const res = await fetch(`${DB_URL}?t=${Date.now()}`, { cache: "no-store" });
+        if (!res.ok) {
+          throw new Error(`HTTP ${res.status}`);
+        }
+        const data = await res.json();
+        if (typeof data === "string" && /^https?:\/\//i.test(data.trim())) {
+          setOnline(data.trim());
+        } else {
+          setOffline(
+            "CCTV Sedang Offline",
+            "Link tunnel belum tersedia di database atau STB sedang tidak mengirim pembaruan."
+          );
+        }
+      } catch (err) {
+        setOffline(
+          "CCTV Sedang Offline",
+          `Gagal membaca link tunnel dari Firebase (${err.message}).`
+        );
+      }
+    }
+
+    camSelect.addEventListener("change", () => {
+      if (currentBaseUrl) {
+        const streamUrl = buildStreamUrl(currentBaseUrl, camSelect.value);
+        openDirectBtn.href = streamUrl;
+        streamFrame.src = streamUrl;
+      }
+    });
+
+    document.getElementById("refreshBtn").addEventListener("click", checkTunnelUrl);
+    document.getElementById("retryInlineBtn").addEventListener("click", checkTunnelUrl);
+
+    checkTunnelUrl();
+    setInterval(checkTunnelUrl, 30000);
+  </script>
+</body>
+</html>
