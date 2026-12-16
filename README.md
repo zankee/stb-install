@@ -1,2 +1,0 @@
-# stb-install
-Hallo
